@@ -18,6 +18,7 @@ import argparse
 import os
 
 import pandas as pd
+import tensorboard
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.env_util import make_vec_env
@@ -61,19 +62,12 @@ def main():
 
     reward = RewardConfig(bomb=args.bomb, miss=args.miss,
                           combo_bonus_k2=args.k2, combo_bonus_scale=args.combo_scale)
-    try:
-        import tensorboard  # noqa: F401
-        tb_log = "runs"
-    except ImportError:
-        tb_log = None
-        print("tensorboard is not installed, so there will be no learning curves. "
-              "Run: pip install tensorboard")
 
     venv = make_vec_env(FruitNinjaEnv, n_envs=8, seed=args.seed, env_kwargs={"reward": reward})
     venv = VecNormalize(venv, norm_obs=False, norm_reward=True)   # obs are already scaled
     model = PPO("MlpPolicy", venv, n_steps=512, batch_size=512, n_epochs=10, gamma=0.99,
                 ent_coef=0.01, learning_rate=3e-4, seed=args.seed,
-                tensorboard_log=tb_log, verbose=1)
+                tensorboard_log="runs", verbose=1)
     model.learn(total_timesteps=args.steps, callback=GameStatsCallback(), tb_log_name=args.name)
     os.makedirs("models", exist_ok=True)
     model.save(f"models/{args.name}")
