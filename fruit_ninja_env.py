@@ -66,7 +66,7 @@ class SimConfig:
     stagger: float = 0.12           # objects in a wave launch within this many seconds
     lookahead: float = 0.10         # seconds ahead for the predicted-position features
     bomb_terminates: bool = True    # classic mode: a bomb ends the episode
-    max_misses: Optional[int] = None  # e.g. 3 for "three strikes"; None = never ends the episode
+    max_misses: Optional[int] = 3   # e.g. 3 for "three strikes"; None = never ends the episode
 
 
 def segment_from_action(cx_i: int, cy_i: int, ang_i: int, len_i: int):
