@@ -40,6 +40,13 @@ ANG_VERTICAL = N_ANG // 2                           # 90 deg when N_ANG = 8
 N_FEAT = 8   # per-object features: present, is_bomb, x, y, vx, vy, pred_x, pred_y
 V_SCALE = 2.0
 
+# Continuous action mode (for SAC). Action = Box(-1, 1, shape=(5,)):
+#   [cx, cy, angle, length, gate]  -> all rescaled below; swipe fires only if gate > 0.
+# Same swipe geometry as the discrete grid (centered segment), just not snapped to cells.
+N_CONT = 5
+MAX_LEN = float(LENGTHS[-1])    # longest swipe, same as the discrete grid
+MIN_LEN = 0.05                  # shortest continuous swipe (gate handles "no swipe")
+
 
 @dataclass
 class RewardConfig:
@@ -76,6 +83,18 @@ def segment_from_action(cx_i: int, cy_i: int, ang_i: int, len_i: int):
     half = 0.5 * LENGTHS[len_i]
     return c - d * half, c + d * half
 
+# Sritha: continuous space changes
+def segment_from_continuous(a: np.ndarray):
+    """Map a continuous action in [-1, 1]^4 (cx, cy, angle, length) to a swipe segment.
+    Mirrors segment_from_action: centered at (cx, cy), direction in [0, pi), length in
+    [MIN_LEN, MAX_LEN]."""
+    u = (np.clip(a[:4], -1.0, 1.0) + 1.0) / 2.0          # -> [0, 1]
+    c = np.array([u[0], u[1]])
+    ang = u[2] * math.pi
+    d = np.array([math.cos(ang), math.sin(ang)])
+    half = 0.5 * (MIN_LEN + u[3] * (MAX_LEN - MIN_LEN))
+    return c - d * half, c + d * half
+
 
 def seg_point_dist(p0: np.ndarray, p1: np.ndarray, pts: np.ndarray) -> np.ndarray:
     """Distance from each point in pts (n, 2) to the segment p0-p1."""
@@ -93,12 +112,17 @@ class FruitNinjaEnv(gym.Env):
     metadata = {"render_modes": ["rgb_array"], "render_fps": 20}
 
     def __init__(self, sim: Optional[SimConfig] = None, reward: Optional[RewardConfig] = None,
-                 render_mode: Optional[str] = None):
+                 render_mode: Optional[str] = None, action_mode: str = "discrete"):
         super().__init__()
+        assert action_mode in ("discrete", "continuous"), action_mode
+        self.action_mode = action_mode
         self.sim = sim or SimConfig()
         self.rw = reward or RewardConfig()
         self.render_mode = render_mode
-        self.action_space = spaces.MultiDiscrete([N_CX, N_CY, N_ANG, N_LEN])
+        if action_mode == "discrete":     # default: PPO / greedy baseline (unchanged)
+            self.action_space = spaces.MultiDiscrete([N_CX, N_CY, N_ANG, N_LEN])
+        else:                             # SAC: [cx, cy, angle, length, gate] in [-1, 1]
+            self.action_space = spaces.Box(-1.0, 1.0, shape=(N_CONT,), dtype=np.float32)
         self.observation_space = spaces.Box(
             -2.0, 2.0, shape=(self.sim.n_slots * N_FEAT + 1,), dtype=np.float32)
         self.max_steps = int(round(self.sim.max_seconds / self.sim.dt))
@@ -126,9 +150,17 @@ class FruitNinjaEnv(gym.Env):
         info = {"sliced": 0, "bomb": False, "missed": 0}
 
         # 1) issue a swipe (ignored during cooldown or when the length index is 0)
-        cx_i, cy_i, ang_i, len_i = (int(a) for a in action)
-        if len_i > 0 and self.cooldown == 0:
-            p0, p1 = segment_from_action(cx_i, cy_i, ang_i, len_i)
+        if self.action_mode == "discrete":
+            cx_i, cy_i, ang_i, len_i = (int(a) for a in action)
+            want_swipe = len_i > 0
+            if want_swipe:
+                p0, p1 = segment_from_action(cx_i, cy_i, ang_i, len_i)
+        else:
+            action = np.asarray(action, dtype=np.float64)
+            want_swipe = bool(action[4] > 0.0)           # gate: >0 = swipe, <=0 = no-op
+            if want_swipe:
+                p0, p1 = segment_from_continuous(action)
+        if want_swipe and self.cooldown == 0:
             lo, hi = cfg.latency_steps
             delay = int(self.np_random.integers(lo, hi + 1))
             self.pending.append((self.t + delay, p0, p1))

@@ -17,10 +17,14 @@ ap.add_argument("--out", default="play.gif")
 
 args = ap.parse_args()
 
-env = FruitNinjaEnv(render_mode="rgb_array")
+# env = FruitNinjaEnv(render_mode="rgb_array")
+env = FruitNinjaEnv(render_mode="rgb_array", action_mode="continuous")
+
 if args.model:
-    from stable_baselines3 import PPO   # imported here so the greedy path needs no SB3
-    model = PPO.load(args.model)
+    from stable_baselines3 import PPO, SAC   # imported here so the greedy path needs no SB3
+    model = SAC.load(args.model)
+
+    # model = PPO.load(args.model)
     policy = lambda obs: model.predict(obs, deterministic=True)[0]
     label = f"PPO {args.model} (deterministic)"
 else:
