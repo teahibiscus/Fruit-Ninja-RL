@@ -13,6 +13,14 @@ Examples:
     python train_sac.py --name sac_smoke --steps 100000
     python train_sac.py --name sac_base
     python train_sac.py --name sac_miss0p1 --miss -0.1
+
+For Speed / robustness (make it run a little faster):
+    python train_sac.py --name sac_fast --threads 2 --device cpu
+    python train_sac.py --name sac_long --steps 1000000 --checkpoint-every 100000 --save-buffer
+Resume an interrupted run (--steps = ADDITIONAL steps to train):
+    python train_sac.py --name sac_long --steps 600000 \
+        --resume models/checkpoints/sac_long_400000_steps.zip \
+        --resume-buffer models/checkpoints/sac_long_replay_buffer_400000_steps.pkl
 """
 import argparse
 import os
@@ -20,6 +28,7 @@ import os
 import pandas as pd
 from stable_baselines3 import SAC
 from stable_baselines3.common.env_util import make_vec_env
+from stable_baselines3.common.callbacks import CheckpointCallback
 
 from fruit_ninja_env import FruitNinjaEnv, GreedySingleFruitBaseline, RewardConfig
 from train_ppo import EVAL_EPISODES, RESULTS, GameStatsCallback, eval_row
@@ -42,7 +51,23 @@ def main():
     ap.add_argument("--gradient-steps", type=int, default=4,
                     help="updates per env step across all envs (1 = ~1 update per transition "
                          "per env; higher = more sample-efficient, slower)")
+
+    ap.add_argument("--threads", type=int, default=0,
+                    help="torch CPU threads; 0 = PyTorch default. Try 1-2 for small MLPs.")
+    ap.add_argument("--device", default="auto", help="auto | cpu | cuda | mps")
+    ap.add_argument("--checkpoint-every", type=int, default=100_000,
+                    help="save a checkpoint every N env steps (0 = off)")
+    ap.add_argument("--save-buffer", action="store_true",
+                    help="also save the replay buffer in checkpoints/at the end (big file, "
+                         "but needed for a faithful resume)")
+    ap.add_argument("--resume", default=None, help="path to a saved SAC .zip to continue from")
+    ap.add_argument("--resume-buffer", default=None, help="path to the matching replay buffer .pkl")
+    
     args = ap.parse_args()
+
+    if args.threads > 0:
+        import torch
+        torch.set_num_threads(args.threads)
 
     reward = RewardConfig(bomb=args.bomb, miss=args.miss,
                           combo_bonus_k2=args.k2, combo_bonus_scale=args.combo_scale)
@@ -58,13 +83,33 @@ def main():
     # No VecNormalize on rewards: SAC's automatic entropy coefficient already adapts to
     # reward scale, and normalizing a replay-buffer algorithm's rewards with running stats
     # makes old transitions inconsistent.
-    model = SAC("MlpPolicy", venv, learning_rate=args.lr, buffer_size=args.buffer,
-                learning_starts=args.learning_starts, batch_size=args.batch, tau=0.005,
-                gamma=0.99, train_freq=1, gradient_steps=args.gradient_steps,
-                ent_coef="auto", seed=args.seed, tensorboard_log=tb_log, verbose=1)
-    model.learn(total_timesteps=args.steps, callback=GameStatsCallback(), tb_log_name=args.name)
+    if args.resume:
+        model = SAC.load(args.resume, env=venv, device=args.device, tensorboard_log=tb_log)
+        if args.resume_buffer:
+            model.load_replay_buffer(args.resume_buffer)
+        else:
+            # empty buffer: re-run the warm-up so we don't train on nothing
+            print("No replay buffer given: re-warming the buffer before updates resume.")
+            model.learning_starts = model.num_timesteps + args.learning_starts
+    else:
+        model = SAC("MlpPolicy", venv, learning_rate=args.lr, buffer_size=args.buffer,
+                    learning_starts=args.learning_starts, batch_size=args.batch, tau=0.005,
+                    gamma=0.99, train_freq=1, gradient_steps=args.gradient_steps,
+                    ent_coef="auto", seed=args.seed, tensorboard_log=tb_log,
+                    device=args.device, verbose=1)
+    callbacks = [GameStatsCallback()]
+    if args.checkpoint_every > 0:
+        # callback fires once per vec-env step (= n_envs transitions)
+        callbacks.append(CheckpointCallback(
+            save_freq=max(1, args.checkpoint_every // args.n_envs),
+            save_path="models/checkpoints", name_prefix=args.name,
+            save_replay_buffer=args.save_buffer))
+    model.learn(total_timesteps=args.steps, callback=callbacks, tb_log_name=args.name,
+                reset_num_timesteps=not args.resume)
     os.makedirs("models", exist_ok=True)
     model.save(f"models/{args.name}")
+    if args.save_buffer:
+        model.save_replay_buffer(f"models/{args.name}_replay_buffer.pkl")
 
     # ---- evaluate on the SAME fixed seeds as PPO/greedy/random ----
     env = FruitNinjaEnv(reward=reward, action_mode="continuous")
