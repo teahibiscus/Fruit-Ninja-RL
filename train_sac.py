@@ -114,8 +114,10 @@ def main():
     # ---- evaluate on the SAME fixed seeds as PPO/greedy/random ----
     env = FruitNinjaEnv(reward=reward, action_mode="continuous")
     sac = lambda obs: model.predict(obs, deterministic=True)[0]
-    meta = {"algo": "sac", "seed": args.seed, "train_steps": args.steps, "bomb": args.bomb,
-            "miss": args.miss, "k2": args.k2, "combo_scale": args.combo_scale}
+    meta = {"algo": "sac", "action_mode": "continuous", "seed": args.seed,
+        "train_steps": model.num_timesteps, "n_envs": args.n_envs,
+        "gradient_steps": args.gradient_steps, "max_misses": env.sim.max_misses,
+        "bomb": args.bomb, "miss": args.miss, "k2": args.k2, "combo_scale": args.combo_scale}
     rows = [eval_row(args.name, env, sac, meta)]
 
     df = pd.read_csv(RESULTS) if os.path.exists(RESULTS) else pd.DataFrame()
