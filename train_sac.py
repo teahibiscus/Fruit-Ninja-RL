@@ -21,6 +21,12 @@ Resume an interrupted run (--steps = ADDITIONAL steps to train):
     python train_sac.py --name sac_long --steps 600000 \
         --resume models/checkpoints/sac_long_400000_steps.zip \
         --resume-buffer models/checkpoints/sac_long_replay_buffer_400000_steps.pkl
+
+SAC knobs worth smoke-testing (one change per run, each with its own --name):
+    python train_sac.py --name s_e01 --steps 200000 --ent-coef auto_0.1   # lower starting alpha
+    python train_sac.py --name s_g97 --steps 200000 --gamma 0.97          # shorter horizon
+  --ent-coef: "auto" (learned, starts at 1.0), "auto_0.1" (learned, starts at 0.1), or a
+              fixed number like 0.05 (NOT learned - departs from the automatic-alpha SAC).
 """
 import argparse
 import os
@@ -32,6 +38,16 @@ from stable_baselines3.common.callbacks import CheckpointCallback
 
 from fruit_ninja_env import FruitNinjaEnv, GreedySingleFruitBaseline, RewardConfig
 from train_ppo import EVAL_EPISODES, RESULTS, GameStatsCallback, eval_row
+
+
+def parse_ent_coef(s: str):
+    """'auto' / 'auto_0.1' stay strings (SB3 learns alpha); anything numeric is a fixed alpha."""
+    try:
+        return float(s)
+    except ValueError:
+        if not s.startswith("auto"):
+            raise argparse.ArgumentTypeError(f"--ent-coef must be 'auto', 'auto_<init>' or a number, got {s!r}")
+        return s
 
 
 def main():
@@ -51,6 +67,10 @@ def main():
     ap.add_argument("--gradient-steps", type=int, default=4,
                     help="updates per env step across all envs (1 = ~1 update per transition "
                          "per env; higher = more sample-efficient, slower)")
+    ap.add_argument("--gamma", type=float, default=0.99, help="discount factor")
+    ap.add_argument("--ent-coef", type=parse_ent_coef, default="auto",
+                    help="'auto' (learned, init 1.0), 'auto_0.1' (learned, init 0.1), or a fixed "
+                         "number")
 
     ap.add_argument("--threads", type=int, default=0,
                     help="torch CPU threads; 0 = PyTorch default. Try 1-2 for small MLPs.")
@@ -62,7 +82,7 @@ def main():
                          "but needed for a faithful resume)")
     ap.add_argument("--resume", default=None, help="path to a saved SAC .zip to continue from")
     ap.add_argument("--resume-buffer", default=None, help="path to the matching replay buffer .pkl")
-    
+
     args = ap.parse_args()
 
     if args.threads > 0:
@@ -85,6 +105,11 @@ def main():
     # makes old transitions inconsistent.
     if args.resume:
         model = SAC.load(args.resume, env=venv, device=args.device, tensorboard_log=tb_log)
+        # gamma / ent_coef / lr / batch are stored in the checkpoint; changing gamma mid-run
+        # would make the learned Q-values inconsistent, so the flags are NOT applied on resume.
+        if model.gamma != args.gamma or model.ent_coef != args.ent_coef:
+            print(f"WARNING: resumed model keeps its saved gamma={model.gamma} and "
+                  f"ent_coef={model.ent_coef!r}; --gamma/--ent-coef are ignored on --resume.")
         if args.resume_buffer:
             model.load_replay_buffer(args.resume_buffer)
         else:
@@ -94,15 +119,15 @@ def main():
     else:
         model = SAC("MlpPolicy", venv, learning_rate=args.lr, buffer_size=args.buffer,
                     learning_starts=args.learning_starts, batch_size=args.batch, tau=0.005,
-                    gamma=0.99, train_freq=1, gradient_steps=args.gradient_steps,
-                    ent_coef="auto", seed=args.seed, tensorboard_log=tb_log,
+                    gamma=args.gamma, train_freq=1, gradient_steps=args.gradient_steps,
+                    ent_coef=args.ent_coef, seed=args.seed, tensorboard_log=tb_log,
                     device=args.device, verbose=1)
     callbacks = [GameStatsCallback()]
     if args.checkpoint_every > 0:
         # callback fires once per vec-env step (= n_envs transitions)
         callbacks.append(CheckpointCallback(
             save_freq=max(1, args.checkpoint_every // args.n_envs),
-            save_path="models/checkpoints", name_prefix=args.name,
+            save_path=f"models/checkpoints/", name_prefix=args.name,
             save_replay_buffer=args.save_buffer))
     model.learn(total_timesteps=args.steps, callback=callbacks, tb_log_name=args.name,
                 reset_num_timesteps=not args.resume)
@@ -110,14 +135,17 @@ def main():
     model.save(f"models/{args.name}")
     if args.save_buffer:
         model.save_replay_buffer(f"models/{args.name}_replay_buffer.pkl")
+    if getattr(model, "log_ent_coef", None) is not None:   # only exists when alpha is learned
+        print(f"final alpha (entropy coefficient): {float(model.log_ent_coef.detach().exp()):.4f}")
 
     # ---- evaluate on the SAME fixed seeds as PPO/greedy/random ----
     env = FruitNinjaEnv(reward=reward, action_mode="continuous")
     sac = lambda obs: model.predict(obs, deterministic=True)[0]
     meta = {"algo": "sac", "action_mode": "continuous", "seed": args.seed,
-        "train_steps": model.num_timesteps, "n_envs": args.n_envs,
-        "gradient_steps": args.gradient_steps, "max_misses": env.sim.max_misses,
-        "bomb": args.bomb, "miss": args.miss, "k2": args.k2, "combo_scale": args.combo_scale}
+            "train_steps": model.num_timesteps, "n_envs": args.n_envs,
+            "gradient_steps": args.gradient_steps, "gamma": model.gamma,
+            "ent_coef": str(model.ent_coef), "max_misses": env.sim.max_misses,
+            "bomb": args.bomb, "miss": args.miss, "k2": args.k2, "combo_scale": args.combo_scale}
     rows = [eval_row(args.name, env, sac, meta)]
 
     df = pd.read_csv(RESULTS) if os.path.exists(RESULTS) else pd.DataFrame()
@@ -130,8 +158,8 @@ def main():
     df = pd.concat([df, pd.DataFrame(rows)], ignore_index=True)
     df.to_csv(RESULTS, index=False)
 
-    cols = [c for c in ["name", "algo", "train_steps", "bomb", "miss", "k2", "score", "combos",
-                        "multi", "bombs", "misses", "ep_steps"] if c in df]
+    cols = [c for c in ["name", "algo", "train_steps", "gamma", "ent_coef", "bomb", "miss", "k2",
+                        "score", "combos", "multi", "bombs", "misses", "ep_steps"] if c in df]
     print("\nResults (mean over %d eval episodes; compare on score/combos/bombs, not return):"
           % EVAL_EPISODES)
     print(df[cols].sort_values("score", ascending=False).to_string(index=False))

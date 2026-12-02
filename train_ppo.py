@@ -76,8 +76,10 @@ def main():
     env = FruitNinjaEnv(reward=reward)
     env.action_space.seed(0)
     ppo = lambda obs: model.predict(obs, deterministic=True)[0]
-    meta = {"seed": args.seed, "train_steps": args.steps, "bomb": args.bomb,
-            "miss": args.miss, "k2": args.k2, "combo_scale": args.combo_scale}
+    meta = {"algo": "ppo", "action_mode": "discrete", "seed": args.seed,
+        "train_steps": model.num_timesteps, "n_envs": 8, "n_steps": 512,
+        "batch_size": 512, "n_epochs": 10, "max_misses": env.sim.max_misses,
+        "bomb": args.bomb, "miss": args.miss, "k2": args.k2, "combo_scale": args.combo_scale}
     rows = [eval_row(args.name, env, ppo, meta)]
 
     df = pd.read_csv(RESULTS) if os.path.exists(RESULTS) else pd.DataFrame()
