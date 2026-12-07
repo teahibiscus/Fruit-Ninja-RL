@@ -36,8 +36,8 @@ from stable_baselines3 import SAC
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.callbacks import CheckpointCallback
 
-from fruit_ninja_env import FruitNinjaEnv, GreedySingleFruitBaseline, RewardConfig
-from train_ppo import EVAL_EPISODES, RESULTS, GameStatsCallback, eval_row
+from fruit_ninja_env_edited import FruitNinjaEnv, GreedySingleFruitBaseline, SimConfig, RewardConfig
+from train_ppo import EVAL_EPISODES, GameStatsCallback, eval_row
 
 
 def parse_ent_coef(s: str):
@@ -82,6 +82,12 @@ def main():
                          "but needed for a faithful resume)")
     ap.add_argument("--resume", default=None, help="path to a saved SAC .zip to continue from")
     ap.add_argument("--resume-buffer", default=None, help="path to the matching replay buffer .pkl")
+    # extra args to test diff environments
+    ap.add_argument("--spacing", type=float, default=0.06, help="bomb_spacing; 0 = bombs may overlap fruit")
+    ap.add_argument("--max-misses", type=int, default=3, help="strikes before the episode ends; 0 = never")
+    ap.add_argument("--latency", type=int, nargs=2, default=[1, 3], help="swipe latency range, in steps")
+    ap.add_argument("--results", default="results_v3.csv",
+                    help="results file (separate from the old results.csv: different env rules)")
 
     args = ap.parse_args()
 
@@ -91,6 +97,13 @@ def main():
 
     reward = RewardConfig(bomb=args.bomb, miss=args.miss,
                           combo_bonus_k2=args.k2, combo_bonus_scale=args.combo_scale)
+
+    lat = tuple(args.latency)
+    sim = SimConfig(bomb_spacing=args.spacing, latency_steps=lat,
+                    max_misses=args.max_misses or None,
+                    lookahead=0.05 * (lat[0] + lat[1]) / 2.0)
+
+    env_kw = {"reward": reward, "sim": sim, "action_mode": "continuous"}
     try:
         import tensorboard  # noqa: F401
         tb_log = "runs"
@@ -99,7 +112,7 @@ def main():
         print("tensorboard not installed; no learning curves. Run: pip install tensorboard")
 
     venv = make_vec_env(FruitNinjaEnv, n_envs=args.n_envs, seed=args.seed,
-                        env_kwargs={"reward": reward, "action_mode": "continuous"})
+                        env_kwargs=env_kw)
     # No VecNormalize on rewards: SAC's automatic entropy coefficient already adapts to
     # reward scale, and normalizing a replay-buffer algorithm's rewards with running stats
     # makes old transitions inconsistent.
@@ -139,7 +152,7 @@ def main():
         print(f"final alpha (entropy coefficient): {float(model.log_ent_coef.detach().exp()):.4f}")
 
     # ---- evaluate on the SAME fixed seeds as PPO/greedy/random ----
-    env = FruitNinjaEnv(reward=reward, action_mode="continuous")
+    env = FruitNinjaEnv(**env_kw)
     sac = lambda obs: model.predict(obs, deterministic=True)[0]
     meta = {"algo": "sac", "action_mode": "continuous", "seed": args.seed,
             "train_steps": model.num_timesteps, "n_envs": args.n_envs,
@@ -148,15 +161,15 @@ def main():
             "bomb": args.bomb, "miss": args.miss, "k2": args.k2, "combo_scale": args.combo_scale}
     rows = [eval_row(args.name, env, sac, meta)]
 
-    df = pd.read_csv(RESULTS) if os.path.exists(RESULTS) else pd.DataFrame()
+    df = pd.read_csv(args.results) if os.path.exists(args.results) else pd.DataFrame()
     have = set(df["name"]) if "name" in df else set()
     if "greedy" not in have:      # baselines live on the discrete env (same physics/seeds)
-        denv = FruitNinjaEnv(reward=reward)
+        denv = FruitNinjaEnv(reward=reward, sim=sim, action_mode="discrete")
         rows.append(eval_row("greedy", denv, GreedySingleFruitBaseline(denv.sim)))
         denv.action_space.seed(0)
         rows.append(eval_row("random", denv, lambda obs: denv.action_space.sample()))
     df = pd.concat([df, pd.DataFrame(rows)], ignore_index=True)
-    df.to_csv(RESULTS, index=False)
+    df.to_csv(args.results, index=False)
 
     cols = [c for c in ["name", "algo", "train_steps", "gamma", "ent_coef", "bomb", "miss", "k2",
                         "score", "combos", "multi", "bombs", "misses", "ep_steps"] if c in df]
