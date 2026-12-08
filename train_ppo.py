@@ -25,6 +25,7 @@ import tensorboard
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.env_util import make_vec_env
+from stable_baselines3.common.utils import set_random_seed
 from stable_baselines3.common.vec_env import VecNormalize
 
 from fruit_ninja_env_edited import FruitNinjaEnv, GreedySingleFruitBaseline, SimConfig, RewardConfig, evaluate
@@ -69,6 +70,9 @@ def main():
     ap.add_argument("--ent-coef", type=float, default=0.01)
     ap.add_argument("--results", default="results_v3.csv",
                     help="results file (separate from the old results.csv: different env rules)")
+    ap.add_argument("--stochastic", action="store_true")
+    ap.add_argument("--both-modes", action="store_true",
+                    help="Trains argmax and stochastic modes and stores in two separate rows")
     args = ap.parse_args()
 
     reward = RewardConfig(bomb=args.bomb, miss=args.miss,
@@ -97,7 +101,14 @@ def main():
         "train_steps": model.num_timesteps, "n_envs": 8, "n_steps": 512,
         "batch_size": 512, "n_epochs": 10, "max_misses": env.sim.max_misses,
         "bomb": args.bomb, "miss": args.miss, "k2": args.k2, "combo_scale": args.combo_scale}
-    rows = [eval_row(args.name, env, ppo, meta)]
+    
+    modes = ["argmax", "sampled"] if args.both_modes else (["sampled"] if args.stochastic else ["argmax"])
+    rows = []
+    for mode in modes:
+        set_random_seed(EVAL_SEED)          # makes sampled evaluation reproducible
+        det = (mode == "argmax")
+        ppo = lambda obs, det=det: model.predict(obs, deterministic=det)[0]
+        rows.append(eval_row(args.name, env, ppo, {**meta, "eval": mode}))
 
     df = pd.read_csv(args.results) if os.path.exists(args.results) else pd.DataFrame()
     have = set(df["name"]) if "name" in df else set()
@@ -109,7 +120,7 @@ def main():
     df.to_csv(args.results, index=False)
 
     cols = ["name", "train_steps", "bomb", "miss", "k2", "score", "combos", "multi",
-            "bombs", "misses", "ep_steps"]
+            "bombs", "misses", "whiffs", "ep_steps"]
     print("\nResults (mean over %d eval episodes; compare on score/combos/bombs, "
           "not return):" % EVAL_EPISODES)
     print(df[cols].sort_values("score", ascending=False).to_string(index=False))
