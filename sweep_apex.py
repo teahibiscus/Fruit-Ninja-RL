@@ -11,8 +11,8 @@ def summarize(rows):
 sim = SimConfig(max_misses=3)     # classic mode
 env = FruitNinjaEnv(sim=sim)
 
-print(f"{'greedy':22s}", summarize(run(env, GreedySingleFruitBaseline(sim))))
-for min_k in (2, 3):
-    for shrink in (0.6, 0.8, 1.0):
-        pol = ApexComboBaseline(sim, min_k=min_k, shrink=shrink)
-        print(f"{f'apex k={min_k} shrink={shrink}':22s}", summarize(run(env, pol)))
+print(f"{'greedy':22s}", summarize(run(env, GreedySingleFruitBaseline(sim), n_episodes=300, seed=5000)))
+min_k = 2
+for shrink in (1.0, 1.2):
+    pol = ApexComboBaseline(sim, min_k=min_k, shrink=shrink)
+    print(f"{f'apex k={min_k} shrink={shrink}':22s}", summarize(run(env, pol, n_episodes=300, seed=5000)))
