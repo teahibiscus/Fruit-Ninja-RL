@@ -7,7 +7,7 @@ Action (each in [-1, 1]):  [target, dx, dy, angle, length, gate]
     target  which visible FRUIT to aim at, in urgency order (-1 = most urgent, +1 = least).
             Bombs are never targets.
     dx, dy  shift the swipe center from that fruit's PREDICTED position (the same pred_x /
-            pred_y the observation contains) by up to +-0.2.
+            pred_y the observation contains) by up to +-0.3.
     angle   swipe direction in [0, pi)        length  swipe length in [0.05, 0.7]
     gate    swipe fires only if gate > 0 (the "when" decision); a swipe with no fruit on
             screen is ignored.
@@ -42,7 +42,7 @@ from stable_baselines3.common.callbacks import CheckpointCallback
 from stable_baselines3.common.env_util import make_vec_env
 
 from fruit_ninja_env_edited import FruitNinjaEnv, GreedySingleFruitBaseline, SimConfig, RewardConfig
-from train_ppo import EVAL_EPISODES, RESULTS, GameStatsCallback, eval_row
+from train_ppo import EVAL_EPISODES, GameStatsCallback, eval_row
 
 CKPT_DIR = "models/checkpoints"
 
@@ -106,12 +106,13 @@ def main():
                     help="with --save-buffer, keep only the newest N checkpoint buffers (0 = keep all)")
     ap.add_argument("--resume", default=None, help="path to a saved SAC .zip to continue from")
     ap.add_argument("--resume-buffer", default=None, help="path to the matching replay buffer .pkl")
-    args = ap.parse_args()
     # environment args
     ap.add_argument("--spacing", type=float, default=0.06)
     ap.add_argument("--max-misses", type=int, default=3)
     ap.add_argument("--latency", type=int, nargs=2, default=[1, 3])
     ap.add_argument("--results", default="results_v3.csv")
+    args = ap.parse_args()
+
 
     if args.threads > 0:
         import torch
@@ -134,7 +135,7 @@ def main():
         print("tensorboard not installed; no learning curves. Run: pip install tensorboard")
 
     venv = make_vec_env(FruitNinjaEnv, n_envs=args.n_envs, seed=args.seed,
-                        env_kwargs={"reward": reward, "action_mode": "target"})
+                        env_kwargs=env_kw)
     # No VecNormalize for SAC: its automatic entropy coefficient adapts to reward scale, and
     # running-stat normalization would make old replay-buffer transitions inconsistent.
     if args.resume:
@@ -181,17 +182,17 @@ def main():
             "bomb": args.bomb, "miss": args.miss, "k2": args.k2, "combo_scale": args.combo_scale}
     rows = [eval_row(args.name, env, policy, meta)]
 
-    df = pd.read_csv(RESULTS) if os.path.exists(RESULTS) else pd.DataFrame()
+    df = pd.read_csv(args.results) if os.path.exists(args.results) else pd.DataFrame()
     have = set(df["name"]) if "name" in df else set()
     if "greedy" not in have or "random" not in have:      # baselines use the discrete env
-        denv = FruitNinjaEnv(reward=reward)
+        denv = FruitNinjaEnv(reward=reward, sim=sim, action_mode='discrete')
         if "greedy" not in have:
             rows.append(eval_row("greedy", denv, GreedySingleFruitBaseline(denv.sim)))
         if "random" not in have:
             denv.action_space.seed(0)
             rows.append(eval_row("random", denv, lambda obs: denv.action_space.sample()))
     df = pd.concat([df, pd.DataFrame(rows)], ignore_index=True)
-    df.to_csv(RESULTS, index=False)
+    df.to_csv(args.results, index=False)
 
     cols = [c for c in ["name", "algo", "action_mode", "train_steps", "gamma", "ent_coef", "bomb",
                         "miss", "k2", "score", "combos", "multi", "bombs", "misses", "ep_steps"]
