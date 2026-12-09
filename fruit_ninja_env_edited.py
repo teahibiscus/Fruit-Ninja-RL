@@ -178,7 +178,7 @@ class FruitNinjaEnv(gym.Env):
         self.last_swipe = None                   # (p0, p1, step) for rendering
         self._flash = None   # snapshot at the last hit test (rendering only)
         self.stats = dict(score=0.0, fruits=0, combos=0, multi=0, bombs=0, misses=0,
-                          swipes=0, steps=0, **{"return": 0.0})
+                          swipes=0, steps=0, empty_swipe=0, **{"return": 0.0})
         # Preserve the world stream exactly as in V2/V3; latency consumes a separate stream.
         rng_copy = copy.deepcopy(self.np_random)
         self.latency_rng = np.random.default_rng(int(rng_copy.integers(0, 2**63)))
@@ -210,6 +210,7 @@ class FruitNinjaEnv(gym.Env):
         for _, p0, p1 in due:
             r, n_fruit, bomb = self._execute_swipe(p0, p1)
             if n_fruit == 0 and not bomb:
+                self.stats["empty_swipe"] = self.stats.get("empty_swipe", 0) + 1
                 r += rw.empty_swipe
             reward += r
             info["sliced"] += n_fruit

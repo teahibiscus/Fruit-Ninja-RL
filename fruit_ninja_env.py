@@ -142,7 +142,7 @@ class FruitNinjaEnv(gym.Env):
         self.next_wave_t = float(self.np_random.uniform(0.2, 0.6))
         self.last_swipe = None                   # (p0, p1, step) for rendering
         self.stats = dict(score=0.0, fruits=0, combos=0, multi=0, bombs=0, misses=0,
-                          swipes=0, steps=0, **{"return": 0.0})
+                          swipes=0, steps=0, empty_swipe=0, **{"return": 0.0})
         return self._obs(), {}
 
     def step(self, action):
@@ -175,6 +175,7 @@ class FruitNinjaEnv(gym.Env):
         for _, p0, p1 in due:
             r, n_fruit, bomb = self._execute_swipe(p0, p1)
             if n_fruit == 0 and not bomb:
+                self.stats["empty_swipe"] = self.stats.get("empty_swipe", 0) + 1
                 r += rw.empty_swipe
             reward += r
             info["sliced"] += n_fruit

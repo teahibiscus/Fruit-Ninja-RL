@@ -120,7 +120,7 @@ def main():
     df.to_csv(args.results, index=False)
 
     cols = ["name", "train_steps", "bomb", "miss", "k2", "score", "combos", "multi",
-            "bombs", "misses", "whiffs", "ep_steps"]
+            "bombs", "misses", "empty_swipe", "ep_steps"]
     print("\nResults (mean over %d eval episodes; compare on score/combos/bombs, "
           "not return):" % EVAL_EPISODES)
     print(df[cols].sort_values("score", ascending=False).to_string(index=False))
