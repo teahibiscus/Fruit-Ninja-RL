@@ -57,6 +57,8 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--bomb", type=float, default=-10.0)
     ap.add_argument("--miss", type=float, default=-0.5)
+    ap.add_argument("--empty-swipe", type=float, default=-0.05,
+                    help="penalty for an executed swipe that hits no fruit or bomb")
     ap.add_argument("--k2", type=float, default=1.0, help="shaping bonus for a 2-fruit swipe")
     ap.add_argument("--combo-scale", type=float, default=1.0, help="bonus = scale * k for k >= 3")
     ap.add_argument("--n-envs", type=int, default=4)
@@ -96,7 +98,8 @@ def main():
         torch.set_num_threads(args.threads)
 
     reward = RewardConfig(bomb=args.bomb, miss=args.miss,
-                          combo_bonus_k2=args.k2, combo_bonus_scale=args.combo_scale)
+                          combo_bonus_k2=args.k2, combo_bonus_scale=args.combo_scale,
+                          empty_swipe=args.empty_swipe)
 
     lat = tuple(args.latency)
     sim = SimConfig(bomb_spacing=args.spacing, latency_steps=lat,
@@ -158,7 +161,8 @@ def main():
             "train_steps": model.num_timesteps, "n_envs": args.n_envs,
             "gradient_steps": args.gradient_steps, "gamma": model.gamma,
             "ent_coef": str(model.ent_coef), "max_misses": env.sim.max_misses,
-            "bomb": args.bomb, "miss": args.miss, "k2": args.k2, "combo_scale": args.combo_scale}
+            "bomb": args.bomb, "miss": args.miss, "empty_swipe": args.empty_swipe,
+            "k2": args.k2, "combo_scale": args.combo_scale}
     rows = [eval_row(args.name, env, sac, meta)]
 
     df = pd.read_csv(args.results) if os.path.exists(args.results) else pd.DataFrame()
@@ -171,7 +175,7 @@ def main():
     df = pd.concat([df, pd.DataFrame(rows)], ignore_index=True)
     df.to_csv(args.results, index=False)
 
-    cols = [c for c in ["name", "algo", "train_steps", "gamma", "ent_coef", "bomb", "miss", "k2",
+    cols = [c for c in ["name", "algo", "train_steps", "gamma", "ent_coef", "bomb", "miss", "empty_swipe", "k2",
                         "score", "combos", "multi", "bombs", "misses", "ep_steps"] if c in df]
     print("\nResults (mean over %d eval episodes; compare on score/combos/bombs, not return):"
           % EVAL_EPISODES)

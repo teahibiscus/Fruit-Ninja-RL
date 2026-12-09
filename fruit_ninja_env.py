@@ -56,6 +56,7 @@ class RewardConfig:
     bomb: float = -10.0             # slicing a bomb
     miss: float = -0.5              # a fruit falls off the bottom unsliced
     swipe_cost: float = -0.02       # every swipe issued (stops swipe-spamming)
+    empty_swipe: float = -0.05      # executed swipe hits neither fruit nor bomb
 
 
 @dataclass
@@ -173,6 +174,8 @@ class FruitNinjaEnv(gym.Env):
         self.pending = [s for s in self.pending if s[0] > self.t]
         for _, p0, p1 in due:
             r, n_fruit, bomb = self._execute_swipe(p0, p1)
+            if n_fruit == 0 and not bomb:
+                r += rw.empty_swipe
             reward += r
             info["sliced"] += n_fruit
             info["bomb"] = info["bomb"] or bomb
