@@ -1,0 +1,5 @@
+name,algo,action_mode,seed,train_steps,n_envs,gradient_steps,gamma,ent_coef,max_misses,bomb,miss,k2,combo_scale,score,fruits,combos,multi,bombs,misses,swipes,return,ep_steps
+miss3_1M_ppo_abs,ppo,discrete,0,1003520,8,,0.99,0.01,3,-10.0,-3.0,1.0,1.0,12.42,9.5,0.92,2.46,0.6,1.52,24.6,1.81,117.96
+miss3_1M_ppo_tgt,ppo,target,0,1003520,8,,0.99,0.01,3,-10.0,-3.0,1.0,1.0,30.34,27.48,0.9,4.8,0.46,2.16,30.5,22.06,274.64
+miss3_1M_sac_abs,sac,continuous,0,1000000,4,4,0.99,auto,3,-10.0,-3.0,1.0,1.0,8.72,6.88,0.58,1.94,0.2,2.62,16.68,-0.73,108.9
+miss3_1M_sac_tgt,sac,target,0,1000000,4,4,0.99,auto,3,-10.0,-3.0,1.0,1.0,34.46,29.56,1.54,6.48,0.46,1.94,28.06,28.04,292.52

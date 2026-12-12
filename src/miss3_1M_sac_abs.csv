@@ -1,0 +1,4 @@
+name,algo,action_mode,seed,train_steps,n_envs,gradient_steps,gamma,ent_coef,max_misses,bomb,miss,empty_swipe,k2,combo_scale,score,fruits,combos,multi,bombs,misses,swipes,return,ep_steps
+miss3_1M_sac_abs,sac,continuous,0.0,1000000.0,4.0,4.0,0.99,auto,3.0,-10.0,-3.0,12.02,1.0,1.0,8.72,6.88,0.58,1.94,0.2,2.62,16.68,-0.73,108.9
+greedy,,,,,,,,,,,,10.88,,,54.1,49.36,1.54,9.06,0.22,2.54,49.64,50.22,474.38
+random,,,,,,,,,,,,17.14,,,3.28,2.8,0.16,0.6,0.42,1.94,20.0,-7.56,65.78

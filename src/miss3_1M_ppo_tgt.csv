@@ -1,0 +1,5 @@
+name,algo,action_mode,seed,train_steps,n_envs,n_steps,batch_size,n_epochs,gamma,ent_coef,log_std_init,max_misses,bomb,miss,k2,combo_scale,score,fruits,combos,multi,bombs,misses,swipes,empty_swipe,return,ep_steps
+miss3_1M_ppo_tgt,ppo,target,0.0,1003520.0,8.0,512.0,512.0,10.0,0.99,0.01,0.0,3.0,-10.0,-0.5,1.0,1.0,15.62,14.06,0.5,2.5,0.2,2.54,15.32,3.94,13.83,163.96
+greedy,,,,,,,,,,,,,,,,,54.1,49.36,1.54,9.06,0.22,2.54,49.64,10.88,56.57,474.38
+random,,,,,,,,,,,,,,,,,3.28,2.8,0.16,0.6,0.42,1.94,20.0,17.14,-2.71,65.78
+miss3_1M_ppo_tgt,ppo,target,0.0,1003520.0,8.0,512.0,512.0,10.0,0.99,0.01,0.0,3.0,-10.0,-3.0,1.0,1.0,30.34,27.48,0.9,4.8,0.46,2.16,30.5,8.56,22.06,274.64

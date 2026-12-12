@@ -1,0 +1,4 @@
+name,algo,action_mode,seed,train_steps,n_envs,n_steps,batch_size,n_epochs,max_misses,bomb,miss,k2,combo_scale,eval,score,fruits,combos,multi,bombs,misses,swipes,empty_swipe,return,ep_steps
+miss3_1M_ppo_abs,ppo,discrete,0.0,1003520.0,8.0,512.0,512.0,10.0,3.0,-10.0,-3.0,1.0,1.0,argmax,12.42,9.5,0.92,2.46,0.6,1.52,24.6,18.28,1.81,117.96
+greedy,,,,,,,,,,,,,,,54.1,49.36,1.54,9.06,0.22,2.54,49.64,10.88,50.22,474.38
+random,,,,,,,,,,,,,,,3.54,3.22,0.1,0.68,0.46,1.98,21.54,18.28,-7.78,70.72
