@@ -2,6 +2,8 @@
 
 ## Project files
 
+The following files are found in src/ :
+
 - `diagnose.py` — Evaluates greedy, PPO, and SAC policies on fixed seeds and reports aiming, swiping, reward, and episode-ending behavior.
 - `fruit_ninja_env.py` — Defines the original Gymnasium Fruit Ninja simulator with discrete and continuous action modes.
 - `fruit_ninja_env_edited.py` — Provides the shared V3-style simulator with expanded observations and discrete, continuous, and target-relative action support.
@@ -10,6 +12,19 @@
 - `train_ppo_target.py` — Trains PPO using the target-relative action space and supports checkpoints, resuming, and VecNormalize state saving.
 - `train_sac.py` — Trains a SAC agent in the continuous absolute-action environment with replay buffers and checkpoint support.
 - `train_sac_target.py` — Trains SAC using target-relative actions and manages replay buffers and checkpoint pruning.
+
+For submission:
+
+- `project.zip` — The zip file of this repository, which has all the necessary files needed to run the project notebook.
+- `project.ipynb` — Python notebook of our experiment and evaluations.
+- `project.html` — HTML output of the project notebook.
+- `FinalReport.pdf` — Final Report on this experiment, as submitted to Gradescope.
+- `README.md` — Markdown file describing our repository.
+- `miss3_1M_*.zip` — Pretrained models needed for the Python notebook.
+- `miss3_results.csv` — Final results from our 1M training on all four models.
+- `IndividualContribution_60204216.pdf` — PDFs describing Ria's contribution
+- `IndividualContribution_94801187.pdf` — PDFs describing Sritha's contribution
+- `IndividualContribution_68203464.pdf` — PDFs describing Veronic's contribution
 
 ## Target-relative experiments
 
